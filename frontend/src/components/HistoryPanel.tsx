@@ -69,7 +69,7 @@ export function HistoryPanel({ entries, onClear }: HistoryPanelProps) {
               <div className="text-right">
                 <p
                   className={`font-mono text-sm tabular-nums ${
-                    entry.recognized ? "text-accent-strong" : "text-warn"
+                    entry.recognized ? "text-secondary" : "text-warn"
                   }`}
                 >
                   {(entry.confidence * 100).toFixed(1)}%

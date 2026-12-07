@@ -59,7 +59,7 @@ export function PredictionResult({
 
         {recognized ? (
           <div className="text-right">
-            <p className="font-mono text-3xl font-semibold tabular-nums text-accent-strong">
+            <p className="font-mono text-3xl font-semibold tabular-nums text-secondary">
               {confidencePercent}
               <span className="text-lg">%</span>
             </p>

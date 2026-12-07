@@ -6,20 +6,28 @@
   --font-mono: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
     "Liberation Mono", monospace;
 
-  --color-canvas: #070e1c;
-  --color-surface: #0d1729;
-  --color-surface-2: #12203a;
-  --color-line: #1e2f4d;
-  --color-line-strong: #2b4166;
-  --color-ink: #e7edf9;
-  --color-ink-2: #9fb0cc;
-  --color-ink-3: #6a7d9c;
-  --color-accent: #7c86ff;
-  --color-accent-strong: #9aa2ff;
-  --color-on-accent: #0a1020;
-  --color-positive: #4ade80;
+  /* Brand palette */
+  --color-primary: #22d3ee;
+  --color-secondary: #a78bfa;
+  --color-highlight: #f472b6;
+  --color-positive: #34d399;
   --color-warn: #fbbf24;
-  --color-danger: #fb7185;
+  --color-danger: #f87171;
+
+  /* Surfaces and text */
+  --color-canvas: #0b1120;
+  --color-surface: #1e293b;
+  --color-surface-2: #243247;
+  --color-line: #334155;
+  --color-line-strong: #475569;
+  --color-ink: #f1f5f9;
+  --color-ink-2: #94a3b8;
+  --color-ink-3: #8593a9;
+
+  /* Interactive accent maps to the palette's Primary color */
+  --color-accent: #22d3ee;
+  --color-accent-strong: #67e8f9;
+  --color-on-accent: #062026;
 
   --radius-card: 14px;
   --radius-control: 10px;
@@ -37,7 +45,7 @@ body {
   background-color: var(--color-canvas);
   background-image: radial-gradient(
     circle at center,
-    rgba(159, 176, 204, 0.055) 1px,
+    rgba(148, 163, 184, 0.06) 1px,
     transparent 1.5px
   );
   background-size: 26px 26px;

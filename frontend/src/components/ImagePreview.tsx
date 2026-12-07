@@ -42,8 +42,8 @@ export function ImagePreview({
             className="pointer-events-none absolute inset-0 bg-canvas/30"
             aria-hidden="true"
           >
-            <div className="scan-sweep absolute inset-x-0 h-20 -translate-y-1/2 bg-gradient-to-b from-transparent via-accent/35 to-transparent" />
-            <span className="absolute right-3 bottom-3 rounded-full border border-line bg-surface/90 px-2.5 py-1 font-mono text-xs text-accent-strong">
+            <div className="scan-sweep absolute inset-x-0 h-20 -translate-y-1/2 bg-gradient-to-b from-transparent via-highlight/40 to-transparent" />
+            <span className="absolute right-3 bottom-3 rounded-full border border-line bg-surface/90 px-2.5 py-1 font-mono text-xs text-highlight">
               analyzing…
             </span>
           </div>

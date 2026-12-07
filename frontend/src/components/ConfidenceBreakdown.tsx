@@ -34,7 +34,7 @@ export function ConfidenceBreakdown({
               </span>
               <span
                 className={`font-mono text-sm tabular-nums ${
-                  isPredicted ? "text-accent-strong" : "text-ink-3"
+                  isPredicted ? "text-secondary" : "text-ink-3"
                 }`}
               >
                 {percent.toFixed(1)}%

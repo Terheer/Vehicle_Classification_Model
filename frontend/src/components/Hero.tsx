@@ -49,7 +49,8 @@ export function Hero({ health, healthUnavailable }: HeroProps) {
     <section className="mx-auto grid w-full max-w-6xl gap-10 px-5 pt-12 pb-10 sm:px-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-end lg:gap-16 lg:pt-16">
       <div className="animate-rise max-w-xl">
         <h1 className="text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl">
-          Vehicle classification, measured.
+          Vehicle classification, measured
+          <span className="text-highlight">.</span>
         </h1>
 
         <p className="mt-5 max-w-lg text-base leading-relaxed text-ink-2">
