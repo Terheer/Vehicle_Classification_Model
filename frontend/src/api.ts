@@ -5,6 +5,13 @@ import type {
   PredictionResponse,
 } from "./types"
 
+function fallbackMessage(status: number): string {
+  if (status === 502 || status === 503 || status === 504) {
+    return "The backend is unreachable. Start the FastAPI server on port 8000 and try again."
+  }
+  return `Request failed with status ${status}.`
+}
+
 async function readError(response: Response): Promise<string> {
   try {
     const data: unknown = await response.json()
@@ -17,9 +24,9 @@ async function readError(response: Response): Promise<string> {
       return (data as { detail: string }).detail
     }
   } catch {
-    // Fall through to the generic message below.
+    // Fall through to the status-based message below.
   }
-  return `Request failed with status ${response.status}.`
+  return fallbackMessage(response.status)
 }
 
 export async function getHealth(): Promise<HealthResponse> {
