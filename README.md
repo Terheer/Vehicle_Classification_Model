@@ -1,0 +1,347 @@
+# VisionClass AI
+
+VisionClass AI is a local, full-stack vehicle image classifier. It serves an
+existing, pre-trained PyTorch CNN through a FastAPI backend and a polished
+React + TypeScript interface. Upload a vehicle photo and the app returns the
+predicted category together with the full softmax probability distribution
+across all four classes.
+
+Every prediction comes from a real forward pass of the trained checkpoint — no
+mocked results, random scores, or retraining are involved.
+
+## Features
+
+- Drag-and-drop or browse-to-upload image input with client-side size/type checks.
+- Server-side validation of content type, upload size, and image integrity.
+- Image preview with file name, size, and resolution.
+- Predicted class plus a four-class confidence breakdown.
+- An "Unrecognised" result when an image may not be one of the four supported
+  classes (confidence-based out-of-distribution heuristic).
+- Loading, error, empty, and success states.
+- In-memory session history of recent classifications.
+- Responsive layout for desktop and mobile.
+- Health endpoint reporting whether the model is loaded and which device is used.
+
+## Technology Stack
+
+**Backend**
+
+- Python 3.12 (3.11+ compatible)
+- FastAPI + Uvicorn
+- PyTorch + torchvision (CPU by default, optional CUDA)
+- Pillow
+- Pydantic v2
+
+**Frontend**
+
+- React 19
+- Vite 8
+- TypeScript
+- Tailwind CSS v4
+- Lucide React icons
+
+## Project Structure
+
+```
+cnn-web-app/
+├── model/
+│   └── cnn_model.pth              # copy of the original trained checkpoint
+├── notebooks/
+│   └── training_notebook.ipynb    # copy of the original training notebook
+├── backend/
+│   ├── app/
+│   │   ├── config.py              # paths, class names, preprocessing constants
+│   │   ├── model.py               # VehicleCNN reconstruction + checkpoint loader
+│   │   ├── preprocessing.py       # notebook-matched image transform
+│   │   ├── inference.py           # softmax inference logic
+│   │   ├── schemas.py             # Pydantic response models
+│   │   └── main.py                # FastAPI app + endpoints
+│   ├── scripts/
+│   │   └── verify_model.py        # standalone checkpoint + inference check
+│   ├── tests/
+│   │   ├── test_model.py
+│   │   └── test_api.py
+│   ├── conftest.py
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/            # Hero, UploadDropzone, ImagePreview, ...
+│   │   ├── api.ts
+│   │   ├── App.tsx
+│   │   ├── main.tsx
+│   │   ├── types.ts
+│   │   └── index.css
+│   ├── vite.config.ts
+│   └── package.json
+├── Bus.jpg · Car.jpg · Truck.jpg · Motorcycle.jpg   # sample images
+├── my_cnn.pth                     # original checkpoint (unchanged)
+└── cnnresnet (1).ipynb            # original notebook (unchanged)
+```
+
+## Model
+
+### Architecture
+
+The model is an exact reconstruction of `VehicleCNN` from the original notebook:
+
+```python
+class VehicleCNN(nn.Module):
+    def __init__(self, num_classes):
+        super().__init__()
+        self.model = models.resnet50(weights=None)
+        in_features = self.model.fc.in_features
+        self.model.fc = nn.Sequential(
+            nn.Dropout(0.3),
+            nn.Linear(in_features, num_classes),
+        )
+
+    def forward(self, x):
+        return self.model(x)
+```
+
+- Backbone: torchvision ResNet-50 (no pretrained download at runtime).
+- Classifier: `Dropout(0.3) -> Linear(2048, 4)`.
+- Output: `(batch, 4)` raw logits, converted to probabilities with softmax.
+- The ResNet is stored on `self.model`, so checkpoint keys (`model.*`) load
+  without renaming.
+
+The checkpoint contains 320 tensors, all prefixed with `model.`. It loads with
+`torch.load(..., weights_only=True)` and `strict=True`. Loading, preprocessing,
+and inference all match the notebook; the original checkpoint is never modified.
+
+The backend uses `model/cnn_model.pth` when it exists and otherwise falls back to
+the tracked `my_cnn.pth`. Both files are byte-identical, and the local copy is
+kept out of version control to avoid duplicating a ~91 MB checkpoint.
+
+### Preprocessing
+
+Inference reproduces the notebook pipeline exactly:
+
+```python
+Image.open(path).convert("RGB")
+transforms.Resize((224, 224))
+transforms.ToTensor()
+transforms.Normalize(
+    mean=[0.485, 0.456, 0.406],
+    std=[0.229, 0.224, 0.225],
+)
+tensor = tensor.unsqueeze(0)   # shape (1, 3, 224, 224)
+```
+
+`Resize((224, 224))` forces a square and therefore distorts aspect ratio; this
+is intentional and matches training inference behavior. No augmentation is
+applied at inference time.
+
+### Class mapping
+
+The notebook used `torchvision.datasets.ImageFolder`, whose class order is
+alphabetical. The output index therefore maps as follows:
+
+| Index | Class      | Display     |
+|-------|------------|-------------|
+| 0     | Bus        | Bus         |
+| 1     | Car        | Car         |
+| 2     | Truck      | Truck       |
+| 3     | motorcycle | Motorcycle  |
+
+The class order is fixed in `backend/app/config.py` and must not be reordered to
+match the interface.
+
+> Note: The project brief mentioned three categories, but the supplied
+> checkpoint actually has a four-class classifier (`fc.1.weight` is `4 × 2048`).
+> The application exposes all four classes the working model supports.
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.11+
+- Node.js 20+ and npm
+- Linux/macOS shell (commands below use Linux paths)
+
+### Backend setup
+
+From the project root:
+
+```bash
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install --upgrade pip
+# CPU-only PyTorch wheels:
+backend/.venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+backend/.venv/bin/pip install -r backend/requirements.txt
+```
+
+Verify that the checkpoint loads and real inference works:
+
+```bash
+backend/.venv/bin/python backend/scripts/verify_model.py
+```
+
+This prints key/shape compatibility, then classifies the four sample images and
+prints genuine softmax probabilities. It exits non-zero on failure.
+
+### Frontend setup
+
+```bash
+cd frontend
+npm install
+```
+
+### Run the application
+
+Terminal 1 — backend (port 8000):
+
+```bash
+backend/.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
+```
+
+Terminal 2 — frontend (port 5173):
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open `http://localhost:5173`. The Vite dev server proxies `/api` requests to
+`http://localhost:8000`, so no separate frontend configuration is needed.
+
+### Production build (frontend)
+
+```bash
+cd frontend
+npm run build
+npm run preview
+```
+
+Serve the generated `frontend/dist` with any static host, and point `/api` at the
+running FastAPI backend.
+
+## Configuration
+
+Backend settings are environment variables read in `backend/app/config.py`:
+
+| Variable          | Default                  | Purpose                                   |
+|-------------------|--------------------------|-------------------------------------------|
+| `MODEL_PATH`            | `model/cnn_model.pth`    | Path to the trained checkpoint                     |
+| `MAX_UPLOAD_BYTES`      | `10485760` (10 MB)       | Maximum accepted upload size                       |
+| `DEVICE`                | `auto`                   | `auto`, `cpu`, or `cuda`                           |
+| `RECOGNITION_THRESHOLD` | `0.65`                   | Minimum top-class probability to count as a confident match |
+
+`auto` uses CUDA when available and otherwise falls back to CPU.
+
+### Out-of-distribution warning
+
+The CNN is a closed-set four-class classifier: it always returns one of Bus,
+Car, Truck, or Motorcycle, and it has no explicit "unknown" class. To avoid
+presenting an unrelated image (for example, an animal or a building) as a
+confident vehicle, the backend flags a prediction as **not confidently
+recognized** when the top softmax probability is below `RECOGNITION_THRESHOLD`
+(default `0.65`). The API response still includes the best-guess class and the
+full probability distribution, but the UI reports the result as
+**Unrecognised** and shows the model scores as supporting detail.
+
+This is a confidence-based heuristic, not a reliable OOD detector. A truly
+out-of-distribution image can still receive a high softmax score and pass the
+check. The threshold is configurable so it can be tuned for a given dataset.
+
+## API
+
+### `GET /api/health`
+
+Reports service and model status.
+
+```json
+{
+  "status": "ok",
+  "model_loaded": true,
+  "device": "cpu",
+  "classes": ["Bus", "Car", "Truck", "Motorcycle"]
+}
+```
+
+`status` is `"degraded"` if the model failed to load.
+
+### `POST /api/predict`
+
+Accepts a `multipart/form-data` request with a single `file` field.
+
+```bash
+curl -F "file=@Truck.jpg;type=image/jpeg" http://localhost:8000/api/predict
+```
+
+Example response (values are actual model output):
+
+```json
+{
+  "predicted_class": "Truck",
+  "confidence": 0.9948912858963013,
+  "probabilities": {
+    "Bus": 0.002537972992286086,
+    "Car": 0.002219252521172166,
+    "Truck": 0.9948912858963013,
+    "Motorcycle": 0.0003515505522955209
+  },
+  "recognized": true,
+  "threshold": 0.65
+}
+```
+
+`recognized` is `false` when `confidence` is below `threshold`; the UI then
+reports the result as **Unrecognised**. `probabilities` always contains exactly
+the four classes and sums to approximately 1.
+
+### Error responses
+
+| Status | Meaning                                             |
+|--------|-----------------------------------------------------|
+| 400    | Corrupted or unreadable image                       |
+| 413    | Upload exceeds the size limit                       |
+| 415    | Unsupported content type                            |
+| 422    | Missing or malformed request (FastAPI validation)   |
+| 500    | Unexpected inference failure                        |
+| 503    | Model unavailable                                   |
+
+Errors use the standard FastAPI shape: `{"detail": "..."}`.
+
+## Testing
+
+### Backend
+
+```bash
+backend/.venv/bin/python -m pytest backend/tests -v
+```
+
+- `test_model.py`: checkpoint/architecture key parity, strict loading, eval mode,
+  preprocessing tensor shape, forward-pass output shape, probability sums.
+- `test_api.py`: health, valid upload, unsupported type, corrupt image, oversized
+  upload, repeated predictions, exactly four probabilities.
+
+### Frontend
+
+```bash
+cd frontend
+npm run lint
+npm run typecheck
+npm run build
+```
+
+## Known Limitations
+
+- The model was trained on a small vehicle dataset; the four provided sample
+  images are used only to confirm that real inference works, not to measure
+  accuracy. No accuracy metric is claimed here.
+- The classifier supports exactly four classes: Bus, Car, Truck, Motorcycle.
+  Other vehicle types, heavy occlusion, or very unusual angles may be classified
+  incorrectly.
+- The "Unrecognised" result is driven by a softmax-confidence heuristic. It
+  catches low-confidence predictions but cannot guarantee detection of every
+  unrelated image; some out-of-distribution inputs can still be scored with high
+  confidence.
+- `Resize((224, 224))` distorts aspect ratio. This preserves training-time
+  behavior but is not ideal for all photos.
+- Inference runs on CPU by default and processes one image per request. There is
+  no batching or GPU requirement.
+- Session history and image previews live in browser memory only; nothing is
+  written to disk, and history clears on reload.
+- There is no authentication or rate limiting; this project is intended to run
+  locally for demonstration.

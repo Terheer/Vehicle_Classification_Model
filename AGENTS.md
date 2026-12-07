@@ -9,6 +9,7 @@ The application uses an existing trained PyTorch Convolutional Neural Network (C
 - Bus
 - Truck
 - Motorcycle
+- Car
 
 The project includes two important existing files:
 
