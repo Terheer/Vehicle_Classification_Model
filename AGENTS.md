@@ -12,8 +12,8 @@ The application uses an existing trained PyTorch Convolutional Neural Network (C
 
 The project includes two important existing files:
 
-1. `model/cnn_model.pth` — the trained CNN state dictionary.
-2. `notebooks/training_notebook.ipynb` — the original Jupyter Notebook containing the model implementation and training workflow.
+1. `/home/terheer/Desktop/cnn-web-app/my_cnn.pth` — the trained CNN state dictionary.
+2. `/home/terheer/Desktop/cnn-web-app/cnnresnet (1).ipynb` — the original Jupyter Notebook containing the model implementation and training workflow.
 
 The application must use the existing trained model for inference. Do not train a new model or replace the existing CNN.
 
