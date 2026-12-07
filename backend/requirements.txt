@@ -5,3 +5,7 @@ torch
 torchvision
 pillow
 numpy
+
+# testing
+pytest
+httpx
