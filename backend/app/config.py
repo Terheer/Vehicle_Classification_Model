@@ -33,6 +33,7 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 
 # Upload constraints.
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
+MAX_BATCH_FILES = int(os.getenv("MAX_BATCH_FILES", 12))
 ALLOWED_CONTENT_TYPES = {
     "image/jpeg",
     "image/png",

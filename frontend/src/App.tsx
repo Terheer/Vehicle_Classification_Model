@@ -1,15 +1,20 @@
 import {
   AlertTriangle,
+  BarChart3,
   Gauge,
+  Layers,
   Loader2,
   ScanLine,
 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { getHealth, predictImage } from "./api"
+import { BatchClassifier } from "./components/BatchClassifier"
+import { CameraCapture } from "./components/CameraCapture"
 import { Hero } from "./components/Hero"
 import { HistoryPanel } from "./components/HistoryPanel"
 import { ImagePreview } from "./components/ImagePreview"
+import { PerformanceDashboard } from "./components/PerformanceDashboard"
 import { PredictionResult } from "./components/PredictionResult"
 import { UploadDropzone } from "./components/UploadDropzone"
 import type {
@@ -17,6 +22,15 @@ import type {
   HistoryEntry,
   PredictionResponse,
 } from "./types"
+import { newId } from "./utils"
+
+const VIEWS = [
+  { id: "classify", label: "Classify", icon: ScanLine },
+  { id: "batch", label: "Batch", icon: Layers },
+  { id: "performance", label: "Performance", icon: BarChart3 },
+] as const
+
+type View = (typeof VIEWS)[number]["id"]
 
 type Status = "idle" | "classifying" | "done"
 
@@ -25,14 +39,8 @@ interface SelectedImage {
   url: string
 }
 
-function newId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
-
 export default function App() {
+  const [view, setView] = useState<View>("classify")
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [healthUnavailable, setHealthUnavailable] = useState(false)
   const [selected, setSelected] = useState<SelectedImage | null>(null)
@@ -40,6 +48,7 @@ export default function App() {
   const [result, setResult] = useState<PredictionResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   const historyUrls = useRef<string[]>([])
   const resultRef = useRef<HTMLDivElement>(null)
@@ -83,38 +92,22 @@ export default function App() {
     }
   }, [status])
 
-  const handleFileSelected = useCallback((file: File) => {
-    setError(null)
-    setResult(null)
-    setStatus("idle")
-    setSelected({ file, url: URL.createObjectURL(file) })
-  }, [])
-
-  const handleClear = useCallback(() => {
-    setSelected(null)
-    setResult(null)
-    setStatus("idle")
-    setError(null)
-  }, [])
-
-  const handleClassify = useCallback(async () => {
-    if (!selected) return
-
+  const runClassification = useCallback(async (file: File) => {
     setStatus("classifying")
     setError(null)
 
     try {
-      const response = await predictImage(selected.file)
+      const response = await predictImage(file)
       setResult(response)
       setStatus("done")
 
-      const thumbnailUrl = URL.createObjectURL(selected.file)
+      const thumbnailUrl = URL.createObjectURL(file)
       historyUrls.current.push(thumbnailUrl)
 
       setHistory((previous) => [
         {
           id: newId(),
-          fileName: selected.file.name,
+          fileName: file.name,
           thumbnailUrl,
           predictedClass: response.predicted_class,
           confidence: response.confidence,
@@ -132,7 +125,38 @@ export default function App() {
       )
       setStatus("idle")
     }
-  }, [selected])
+  }, [])
+
+  const handleFileSelected = useCallback((file: File) => {
+    setError(null)
+    setResult(null)
+    setStatus("idle")
+    setSelected({ file, url: URL.createObjectURL(file) })
+  }, [])
+
+  const handleClear = useCallback(() => {
+    setSelected(null)
+    setResult(null)
+    setStatus("idle")
+    setError(null)
+  }, [])
+
+  const handleClassify = useCallback(() => {
+    if (!selected) return
+    void runClassification(selected.file)
+  }, [selected, runClassification])
+
+  const handleCameraCapture = useCallback(
+    (file: File) => {
+      setCameraOpen(false)
+      setView("classify")
+      setResult(null)
+      setError(null)
+      setSelected({ file, url: URL.createObjectURL(file) })
+      void runClassification(file)
+    },
+    [runClassification],
+  )
 
   const handleClearHistory = useCallback(() => {
     historyUrls.current.forEach((url) => URL.revokeObjectURL(url))
@@ -149,7 +173,7 @@ export default function App() {
         aria-hidden="true"
       />
       <header className="border-b border-line">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
           <div className="flex items-center gap-2.5">
             <span className="flex size-8 items-center justify-center rounded-control border border-line bg-surface text-accent">
               <ScanLine size={17} strokeWidth={1.75} aria-hidden="true" />
@@ -158,6 +182,31 @@ export default function App() {
               VisionClass AI
             </span>
           </div>
+
+          <nav
+            aria-label="Primary"
+            className="order-3 -mx-1 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto"
+          >
+            {VIEWS.map((item) => {
+              const active = view === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setView(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-control px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    active
+                      ? "bg-surface-2 text-ink"
+                      : "text-ink-2 hover:bg-surface-2/60 hover:text-ink"
+                  }`}
+                >
+                  <item.icon size={15} strokeWidth={1.75} aria-hidden="true" />
+                  {item.label}
+                </button>
+              )
+            })}
+          </nav>
 
           <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-xs text-ink-2">
             <span
@@ -176,82 +225,99 @@ export default function App() {
       </header>
 
       <main>
-        <Hero health={health} healthUnavailable={healthUnavailable} />
+        {view === "classify" && (
+          <>
+            <Hero health={health} healthUnavailable={healthUnavailable} />
 
-        <section
-          id="classify"
-          className="mx-auto w-full max-w-6xl px-5 pb-14 sm:px-8"
-        >
-          <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-            <div className="space-y-4">
-              {selected ? (
-                <>
-                  <ImagePreview
-                    key={selected.url}
-                    file={selected.file}
-                    url={selected.url}
-                    onClear={handleClear}
-                    disabled={isClassifying}
-                    scanning={isClassifying}
-                  />
-
-                  {error && <ErrorBanner message={error} />}
-
-                  {status !== "done" && (
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <button
-                        type="button"
-                        onClick={handleClassify}
+            <section
+              id="classify"
+              className="mx-auto w-full max-w-6xl px-5 pb-14 sm:px-8"
+            >
+              <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+                <div className="space-y-4">
+                  {selected ? (
+                    <>
+                      <ImagePreview
+                        key={selected.url}
+                        file={selected.file}
+                        url={selected.url}
+                        onClear={handleClear}
                         disabled={isClassifying}
-                        className="inline-flex items-center justify-center gap-2 rounded-control bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
-                      >
-                        {isClassifying ? (
-                          <>
-                            <Loader2
-                              size={16}
-                              className="animate-spin"
-                              aria-hidden="true"
-                            />
-                            Classifying
-                          </>
-                        ) : (
-                          "Classify image"
-                        )}
-                      </button>
-                      <span className="text-xs text-ink-3">
-                        Runs one forward pass on the backend.
-                      </span>
-                    </div>
+                        scanning={isClassifying}
+                      />
+
+                      {error && <ErrorBanner message={error} />}
+
+                      {status !== "done" && (
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <button
+                            type="button"
+                            onClick={handleClassify}
+                            disabled={isClassifying}
+                            className="inline-flex items-center justify-center gap-2 rounded-control bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
+                          >
+                            {isClassifying ? (
+                              <>
+                                <Loader2
+                                  size={16}
+                                  className="animate-spin"
+                                  aria-hidden="true"
+                                />
+                                Classifying
+                              </>
+                            ) : (
+                              "Classify image"
+                            )}
+                          </button>
+                          <span className="text-xs text-ink-3">
+                            Runs one forward pass on the backend.
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <UploadDropzone
+                        onFileSelected={handleFileSelected}
+                        onError={setError}
+                        onCamera={() => setCameraOpen(true)}
+                        disabled={isClassifying}
+                      />
+                      {error && <ErrorBanner message={error} />}
+                    </>
                   )}
-                </>
-              ) : (
-                <>
-                  <UploadDropzone
-                    onFileSelected={handleFileSelected}
-                    onError={setError}
-                    disabled={isClassifying}
-                  />
-                  {error && <ErrorBanner message={error} />}
-                </>
-              )}
-            </div>
+                </div>
 
-            <div ref={resultRef}>
-              {result ? (
-                <PredictionResult
-                  result={result}
-                  onClassifyAnother={handleClear}
-                />
-              ) : (
-                <EmptyResult classifying={isClassifying} />
-              )}
+                <div ref={resultRef}>
+                  {result ? (
+                    <PredictionResult
+                      result={result}
+                      onClassifyAnother={handleClear}
+                    />
+                  ) : (
+                    <EmptyResult classifying={isClassifying} />
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <div className="mx-auto w-full max-w-6xl px-5 pb-16 sm:px-8">
+              <HistoryPanel entries={history} onClear={handleClearHistory} />
             </div>
+          </>
+        )}
+
+        {view === "batch" && (
+          <div className="mx-auto w-full max-w-6xl px-5 pt-12 pb-16 sm:px-8">
+            <BatchClassifier />
           </div>
-        </section>
+        )}
 
-        <div className="mx-auto w-full max-w-6xl px-5 pb-16 sm:px-8">
-          <HistoryPanel entries={history} onClear={handleClearHistory} />
-        </div>
+        {view === "performance" && (
+          <div className="mx-auto w-full max-w-6xl px-5 pt-12 pb-16 sm:px-8">
+            <PerformanceDashboard />
+          </div>
+        )}
       </main>
 
       <footer className="border-t border-line">
@@ -264,6 +330,13 @@ export default function App() {
           </p>
         </div>
       </footer>
+
+      <CameraCapture
+        key={cameraOpen ? "open" : "closed"}
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={handleCameraCapture}
+      />
     </div>
   )
 }

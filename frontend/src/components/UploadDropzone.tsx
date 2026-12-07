@@ -1,4 +1,4 @@
-import { UploadCloud } from "lucide-react"
+import { Camera, UploadCloud } from "lucide-react"
 import { useRef, useState } from "react"
 import type { ChangeEvent, DragEvent } from "react"
 
@@ -17,12 +17,14 @@ const ACCEPTED_TYPES = new Set([
 interface UploadDropzoneProps {
   onFileSelected: (file: File) => void
   onError: (message: string) => void
+  onCamera?: () => void
   disabled?: boolean
 }
 
 export function UploadDropzone({
   onFileSelected,
   onError,
+  onCamera,
   disabled = false,
 }: UploadDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -115,14 +117,28 @@ export function UploadDropzone({
         or choose a file from your device
       </p>
 
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={disabled}
-        className="mt-5 inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed"
-      >
-        Browse files
-      </button>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={disabled}
+          className="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed"
+        >
+          Browse files
+        </button>
+
+        {onCamera && (
+          <button
+            type="button"
+            onClick={onCamera}
+            disabled={disabled}
+            className="inline-flex items-center gap-2 rounded-control border border-line bg-surface-2 px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed"
+          >
+            <Camera size={15} aria-hidden="true" />
+            Use camera
+          </button>
+        )}
+      </div>
 
       <p className="mt-4 font-mono text-xs text-ink-3">
         JPEG · PNG · WEBP · BMP · TIFF · GIF — up to {MAX_LABEL}

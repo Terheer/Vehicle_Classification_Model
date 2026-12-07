@@ -19,6 +19,12 @@ mocked results, random scores, or retraining are involved.
   classes (confidence-based out-of-distribution heuristic).
 - Loading, error, empty, and success states.
 - In-memory session history of recent classifications.
+- Batch classification of up to 12 images at once, with per-file validation and a
+  results table showing category, confidence, and status for each image.
+- Device-camera capture that sends the captured frame straight to the model.
+- Model performance dashboard showing the metrics documented in the original
+  notebook. Metrics the notebook never recorded (precision, recall, F1, confusion
+  matrix) are shown as unavailable instead of being estimated.
 - Responsive layout for desktop and mobile.
 - Health endpoint reporting whether the model is loaded and which device is used.
 
@@ -54,6 +60,7 @@ cnn-web-app/
 │   │   ├── model.py               # VehicleCNN reconstruction + checkpoint loader
 │   │   ├── preprocessing.py       # notebook-matched image transform
 │   │   ├── inference.py           # softmax inference logic
+│   │   ├── metrics.py             # documented notebook evaluation results
 │   │   ├── schemas.py             # Pydantic response models
 │   │   └── main.py                # FastAPI app + endpoints
 │   ├── scripts/
@@ -65,11 +72,13 @@ cnn-web-app/
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── components/            # Hero, UploadDropzone, ImagePreview, ...
+│   │   ├── components/            # Hero, UploadDropzone, BatchClassifier,
+│   │   │                          # CameraCapture, PerformanceDashboard, ...
 │   │   ├── api.ts
 │   │   ├── App.tsx
 │   │   ├── main.tsx
 │   │   ├── types.ts
+│   │   ├── utils.ts
 │   │   └── index.css
 │   ├── vite.config.ts
 │   └── package.json
@@ -224,6 +233,7 @@ Backend settings are environment variables read in `backend/app/config.py`:
 |-------------------|--------------------------|-------------------------------------------|
 | `MODEL_PATH`            | `model/cnn_model.pth`    | Path to the trained checkpoint                     |
 | `MAX_UPLOAD_BYTES`      | `10485760` (10 MB)       | Maximum accepted upload size                       |
+| `MAX_BATCH_FILES`       | `12`                     | Maximum images accepted per batch request          |
 | `DEVICE`                | `auto`                   | `auto`, `cpu`, or `cuda`                           |
 | `RECOGNITION_THRESHOLD` | `0.65`                   | Minimum top-class probability to count as a confident match |
 
@@ -261,6 +271,20 @@ Reports service and model status.
 
 `status` is `"degraded"` if the model failed to load.
 
+### `GET /api/performance`
+
+Returns the evaluation results documented in the original notebook. This is
+static historical data, not a live measurement. The payload includes the best
+validation accuracy, test accuracy, per-epoch training history, dataset split
+sizes, and an explicit list of metrics that were never recorded.
+
+```bash
+curl http://localhost:8000/api/performance
+```
+
+Metrics that the notebook did not log (precision, recall, F1-score, confusion
+matrix) are returned under `unavailable` with a reason. They are never estimated.
+
 ### `POST /api/predict`
 
 Accepts a `multipart/form-data` request with a single `file` field.
@@ -290,6 +314,41 @@ Example response (values are actual model output):
 reports the result as **Unrecognised**. `probabilities` always contains exactly
 the four classes and sums to approximately 1.
 
+### `POST /api/predict/batch`
+
+Accepts up to 12 images in a single `multipart/form-data` request using repeated
+`files` fields. Each file is validated and classified independently, so one bad
+image does not discard the rest of the batch.
+
+```bash
+curl -F "files=@Bus.jpg;type=image/jpeg" \
+     -F "files=@Truck.jpg;type=image/jpeg" \
+     http://localhost:8000/api/predict/batch
+```
+
+```json
+{
+  "results": [
+    {
+      "filename": "Bus.jpg",
+      "success": true,
+      "error": null,
+      "predicted_class": "Truck",
+      "confidence": 0.5513,
+      "probabilities": { "Bus": 0.2393, "Car": 0.1875, "Truck": 0.5513, "Motorcycle": 0.0218 },
+      "recognized": false,
+      "threshold": 0.65
+    }
+  ],
+  "total": 2,
+  "succeeded": 1,
+  "failed": 1
+}
+```
+
+The order of `results` matches the order of the uploaded files. Failed items
+carry `success: false` and an `error` message.
+
 ### Error responses
 
 | Status | Meaning                                             |
@@ -314,7 +373,8 @@ backend/.venv/bin/python -m pytest backend/tests -v
 - `test_model.py`: checkpoint/architecture key parity, strict loading, eval mode,
   preprocessing tensor shape, forward-pass output shape, probability sums.
 - `test_api.py`: health, valid upload, unsupported type, corrupt image, oversized
-  upload, repeated predictions, exactly four probabilities.
+  upload, repeated predictions, exactly four probabilities, documented
+  performance payload, batch success, per-file batch failures, and batch limits.
 
 ### Frontend
 
@@ -339,9 +399,16 @@ npm run build
   confidence.
 - `Resize((224, 224))` distorts aspect ratio. This preserves training-time
   behavior but is not ideal for all photos.
-- Inference runs on CPU by default and processes one image per request. There is
-  no batching or GPU requirement.
-- Session history and image previews live in browser memory only; nothing is
-  written to disk, and history clears on reload.
+- The performance dashboard only reports what the original notebook logged: best
+  validation accuracy (96.67%) and test accuracy (83%), plus per-epoch train/val
+  accuracy and loss. Precision, recall, F1-score, and a confusion matrix were
+  never recorded, so they are shown as unavailable rather than computed or
+  invented.
+- Inference runs on CPU by default. The batch endpoint processes images
+  sequentially and caps each request at 12 images (`MAX_BATCH_FILES`).
+- Camera capture requires a secure context (localhost or HTTPS) and a browser
+  that supports `getUserMedia`. Permission prompts are handled by the browser.
+- Session history, batch results, and image previews live in browser memory only;
+  nothing is written to disk, and they clear on reload.
 - There is no authentication or rate limiting; this project is intended to run
   locally for demonstration.

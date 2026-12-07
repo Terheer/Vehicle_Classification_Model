@@ -84,3 +84,87 @@ def test_multiple_predictions(client):
         )
         assert response.status_code == 200
         assert len(response.json()["probabilities"]) == 4
+
+
+def test_performance_returns_documented_metrics(client):
+    response = client.get("/api/performance")
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["source"].endswith("training_notebook.ipynb")
+    assert body["classes"] == CLASS_NAMES
+    assert body["dataset_split"] == {"train": 280, "validation": 60, "test": 60}
+
+    metric_keys = {metric["key"] for metric in body["metrics"]}
+    assert {"validation_accuracy", "test_accuracy"} <= metric_keys
+
+    assert len(body["training_history"]) == 10
+    best_epoch = max(body["training_history"], key=lambda item: item["val_accuracy"])
+    assert best_epoch["epoch"] == 8
+
+    unavailable_names = {item["name"] for item in body["unavailable"]}
+    assert {"Precision", "Recall", "F1-score", "Confusion matrix"} <= unavailable_names
+
+
+def test_batch_predicts_all_valid_images(client):
+    response = client.post(
+        "/api/predict/batch",
+        files=[
+            ("files", ("one.png", _png_bytes(color=(10, 20, 30)), "image/png")),
+            ("files", ("two.png", _png_bytes(color=(40, 50, 60)), "image/png")),
+            ("files", ("three.png", _png_bytes(color=(70, 80, 90)), "image/png")),
+        ],
+    )
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["total"] == 3
+    assert body["succeeded"] == 3
+    assert body["failed"] == 0
+    assert [item["filename"] for item in body["results"]] == [
+        "one.png",
+        "two.png",
+        "three.png",
+    ]
+
+    for item in body["results"]:
+        assert item["success"] is True
+        assert item["predicted_class"] in CLASS_NAMES
+        assert 0.0 <= item["confidence"] <= 1.0
+        assert len(item["probabilities"]) == 4
+        assert sum(item["probabilities"].values()) == pytest.approx(1.0, abs=1e-4)
+
+
+def test_batch_reports_invalid_files_individually(client):
+    response = client.post(
+        "/api/predict/batch",
+        files=[
+            ("files", ("good.png", _png_bytes(), "image/png")),
+            ("files", ("notes.txt", b"hello", "text/plain")),
+            ("files", ("broken.png", b"not really a png", "image/png")),
+        ],
+    )
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["total"] == 3
+    assert body["succeeded"] == 1
+    assert body["failed"] == 2
+
+    good, wrong_type, corrupt = body["results"]
+    assert good["success"] is True
+    assert wrong_type["success"] is False and wrong_type["error"]
+    assert corrupt["success"] is False and corrupt["error"]
+
+
+def test_batch_rejects_too_many_files(client, monkeypatch):
+    monkeypatch.setattr("app.main.MAX_BATCH_FILES", 2)
+    response = client.post(
+        "/api/predict/batch",
+        files=[
+            ("files", ("one.png", _png_bytes(), "image/png")),
+            ("files", ("two.png", _png_bytes(), "image/png")),
+            ("files", ("three.png", _png_bytes(), "image/png")),
+        ],
+    )
+    assert response.status_code == 400

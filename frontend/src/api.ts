@@ -1,4 +1,9 @@
-import type { HealthResponse, PredictionResponse } from "./types"
+import type {
+  BatchPredictionResponse,
+  HealthResponse,
+  PerformanceResponse,
+  PredictionResponse,
+} from "./types"
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -39,4 +44,32 @@ export async function predictImage(file: File): Promise<PredictionResponse> {
   }
 
   return (await response.json()) as PredictionResponse
+}
+
+export async function predictBatch(
+  files: File[],
+): Promise<BatchPredictionResponse> {
+  const body = new FormData()
+  for (const file of files) {
+    body.append("files", file)
+  }
+
+  const response = await fetch("/api/predict/batch", {
+    method: "POST",
+    body,
+  })
+
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+
+  return (await response.json()) as BatchPredictionResponse
+}
+
+export async function getPerformance(): Promise<PerformanceResponse> {
+  const response = await fetch("/api/performance")
+  if (!response.ok) {
+    throw new Error(await readError(response))
+  }
+  return (await response.json()) as PerformanceResponse
 }
