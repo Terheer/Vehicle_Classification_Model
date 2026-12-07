@@ -557,3 +557,4 @@ The finished application must:
 8. Build incrementally and test each development phase.
 9. Prioritize prediction correctness, reliability, maintainability, and usability over unnecessary visual complexity.
 10. Keep your responsesconcise and to the point, unless asked otherwise
+11. Always tell me when you are done implementing anything
