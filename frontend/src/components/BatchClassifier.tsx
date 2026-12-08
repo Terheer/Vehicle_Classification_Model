@@ -13,11 +13,16 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import type { ChangeEvent, DragEvent } from "react"
 
 import { predictBatch } from "../api"
+import {
+  MAX_REQUEST_BYTES,
+  MAX_REQUEST_LABEL,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_LABEL,
+  formatBytes,
+} from "../config"
 import type { BatchItemResult } from "../types"
 import { newId } from "../utils"
 
-const MAX_BYTES = 10 * 1024 * 1024
-const MAX_LABEL = "10 MB"
 const MAX_FILES = 12
 
 const ACCEPTED_TYPES = new Set([
@@ -74,16 +79,26 @@ export function BatchClassifier() {
       const accepted: BatchItem[] = []
       let rejectedType = false
       let rejectedSize = false
+      let rejectedTotal = false
+      let queuedBytes = items.reduce((sum, item) => sum + item.file.size, 0)
 
       for (const file of incoming.slice(0, room)) {
         if (!ACCEPTED_TYPES.has(file.type)) {
           rejectedType = true
           continue
         }
-        if (file.size > MAX_BYTES) {
+        if (file.size > MAX_UPLOAD_BYTES) {
           rejectedSize = true
           continue
         }
+        if (
+          MAX_REQUEST_BYTES > 0 &&
+          queuedBytes + file.size > MAX_REQUEST_BYTES
+        ) {
+          rejectedTotal = true
+          continue
+        }
+        queuedBytes += file.size
         const url = URL.createObjectURL(file)
         urlsRef.current.add(url)
         accepted.push({
@@ -101,14 +116,18 @@ export function BatchClassifier() {
       } else if (rejectedType) {
         setError("Some files were skipped because their type is not supported.")
       } else if (rejectedSize) {
-        setError(`Some files were skipped because they exceed ${MAX_LABEL}.`)
+        setError(`Some files were skipped because they exceed ${MAX_UPLOAD_LABEL}.`)
+      } else if (rejectedTotal) {
+        setError(
+          `Some files were skipped because the batch would exceed the ${MAX_REQUEST_LABEL} request limit.`,
+        )
       }
 
       if (accepted.length > 0) {
         setItems((previous) => [...previous, ...accepted])
       }
     },
-    [items.length],
+    [items],
   )
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -164,6 +183,14 @@ export function BatchClassifier() {
 
   const classifyAll = useCallback(async () => {
     if (items.length === 0 || busy) return
+
+    const queuedBytes = items.reduce((sum, item) => sum + item.file.size, 0)
+    if (MAX_REQUEST_BYTES > 0 && queuedBytes > MAX_REQUEST_BYTES) {
+      setError(
+        `This batch is ${formatBytes(queuedBytes)}, above the ${MAX_REQUEST_LABEL} request limit. Remove some images and try again.`,
+      )
+      return
+    }
 
     setBusy(true)
     setError(null)
@@ -265,7 +292,10 @@ export function BatchClassifier() {
           {hasItems ? "Add more images" : "Drop multiple vehicle photos here"}
         </p>
         <p className="mt-1 text-xs text-ink-2">
-          JPEG · PNG · WEBP · BMP · TIFF · GIF — up to {MAX_LABEL} each
+          JPEG · PNG · WEBP · BMP · TIFF · GIF — up to {MAX_UPLOAD_LABEL} each
+          {MAX_REQUEST_BYTES > 0
+            ? `, ${MAX_REQUEST_LABEL} total per request`
+            : ""}
         </p>
         <button
           type="button"

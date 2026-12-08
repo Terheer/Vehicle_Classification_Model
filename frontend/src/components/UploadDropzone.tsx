@@ -2,8 +2,7 @@ import { Camera, UploadCloud } from "lucide-react"
 import { useRef, useState } from "react"
 import type { ChangeEvent, DragEvent } from "react"
 
-const MAX_BYTES = 10 * 1024 * 1024
-const MAX_LABEL = "10 MB"
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "../config"
 
 const ACCEPTED_TYPES = new Set([
   "image/jpeg",
@@ -36,8 +35,8 @@ export function UploadDropzone({
       onError("Unsupported file type. Upload a JPEG, PNG, WEBP, BMP, TIFF or GIF image.")
       return
     }
-    if (file.size > MAX_BYTES) {
-      onError(`That file is larger than ${MAX_LABEL}. Choose a smaller image.`)
+    if (file.size > MAX_UPLOAD_BYTES) {
+      onError(`That file is larger than ${MAX_UPLOAD_LABEL}. Choose a smaller image.`)
       return
     }
     onFileSelected(file)
@@ -141,7 +140,7 @@ export function UploadDropzone({
       </div>
 
       <p className="mt-4 font-mono text-xs text-ink-3">
-        JPEG · PNG · WEBP · BMP · TIFF · GIF — up to {MAX_LABEL}
+        JPEG · PNG · WEBP · BMP · TIFF · GIF — up to {MAX_UPLOAD_LABEL}
       </p>
     </div>
   )

@@ -251,9 +251,27 @@ The relevant deployment assets are:
 Leave `VITE_API_BASE_URL` unset on Vercel: requests should stay relative so the
 same-origin `/api` rewrite applies. CORS is not needed in this same-origin setup.
 
-If the FastAPI bundle exceeds the standard 500 MB function limit, enable
+The PyTorch backend bundle is roughly 960 MB, above the standard 500 MB Python
+function limit, so this project uses
 [Large Functions](https://vercel.com/docs/functions/limitations#large-functions-beta)
-or switch the `backend` service to `"runtime": "container"` with a Dockerfile.
+(up to 5 GB). Enable it by setting `VERCEL_SUPPORT_LARGE_FUNCTIONS=1` in the
+Vercel project (new projects are often eligible by default). Alternatively, switch
+the `backend` service to `"runtime": "container"` with a Dockerfile.
+
+Vercel caps Function request bodies at about **4.5 MB** by default (the 20 MiB
+beta requires a Pro/Enterprise plan with 4 GB functions). Copying images through
+the FastAPI function therefore only works for images under that cap. Set the
+following project variables so the UI and API reject oversized uploads with a
+clear message instead of a platform `413`:
+
+| Variable                 | Value     | Used by        |
+|--------------------------|-----------|----------------|
+| `MAX_UPLOAD_BYTES`       | `4500000` | backend        |
+| `VITE_MAX_UPLOAD_BYTES`  | `4500000` | frontend build |
+| `VITE_MAX_REQUEST_BYTES` | `4500000` | frontend build |
+
+`VITE_*` values are inlined at build time, so redeploy after changing them.
+Leave them unset locally to keep the 10 MB per-image default and no total cap.
 
 The separate `VITE_API_BASE_URL` / `CORS_ORIGINS` settings remain available if
 you instead host the frontend and backend on different domains.
@@ -271,6 +289,19 @@ Backend settings are environment variables read in `backend/app/config.py`:
 | `RECOGNITION_THRESHOLD` | `0.65`                   | Minimum top-class probability before a result is accepted (see "Adjusting the threshold") |
 
 `auto` uses CUDA when available and otherwise falls back to CPU.
+
+Frontend upload limits are environment variables read in `frontend/src/config.ts`
+and baked into the build. They default to 10 MB per image with no total request
+cap, which is appropriate for local development:
+
+| Variable                 | Default            | Purpose                                             |
+|--------------------------|--------------------|-----------------------------------------------------|
+| `VITE_MAX_UPLOAD_BYTES`  | `10485760` (10 MB) | Maximum image size accepted by the UI               |
+| `VITE_MAX_REQUEST_BYTES` | unset (no cap)     | Maximum combined size of one batch request          |
+| `VITE_API_BASE_URL`      | unset (relative)   | Absolute API origin when the backend is on another domain |
+
+When deploying to Vercel, set both size limits to `4500000` so the UI fails fast
+before the platform's ~4.5 MB request-body limit returns a bare `413`.
 
 ### Unknown / unrecognised images
 
@@ -469,6 +500,11 @@ npm run build
   invented.
 - Inference runs on CPU by default. The batch endpoint processes images
   sequentially and caps each request at 12 images (`MAX_BATCH_FILES`).
+- When hosted on Vercel, request bodies are limited to about 4.5 MB by the
+  platform. Set `MAX_UPLOAD_BYTES`, `VITE_MAX_UPLOAD_BYTES`, and
+  `VITE_MAX_REQUEST_BYTES` to `4500000` as described in the deployment section;
+  larger images or batches are rejected client-side with a clear message. The
+  20 MiB request-body beta is not available on the Hobby plan.
 - Camera capture requires a secure context (localhost or HTTPS) and a browser
   that supports `getUserMedia`. Permission prompts are handled by the browser.
 - Session history, batch results, and image previews live in browser memory only;
