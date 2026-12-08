@@ -6,10 +6,23 @@ import pytest
 import torch
 from PIL import Image
 
-from app.config import CLASS_NAMES, MODEL_PATH, NUM_CLASSES
+from app.config import CLASS_NAMES, MODEL_PATH, NUM_CLASSES, PROJECT_ROOT
 from app.inference import predict
 from app.model import VehicleCNN, load_model
 from app.preprocessing import preprocess_image
+
+SAMPLE_IMAGES = {
+    "above_threshold": PROJECT_ROOT / "Truck.jpg",
+    "below_threshold": PROJECT_ROOT / "Bus.jpg",
+    "high_confidence_wrong": PROJECT_ROOT / "Motorcycle.jpg",
+}
+
+
+def _load_sample(key: str) -> Image.Image:
+    path = SAMPLE_IMAGES[key]
+    if not path.exists():
+        pytest.skip(f"Sample image not available: {path.name}")
+    return Image.open(path)
 
 
 @pytest.fixture(scope="module")
@@ -60,13 +73,60 @@ def test_prediction_probabilities(model):
     )
     assert 0.0 <= result.confidence <= 1.0
     assert result.recognized is (result.confidence >= result.threshold)
+    assert result.is_unknown is (not result.recognized)
 
 
 def test_recognition_gate_is_threshold_based(model, monkeypatch):
     image = Image.new("RGB", (300, 300), (90, 90, 90))
 
     monkeypatch.setattr("app.inference.RECOGNITION_THRESHOLD", 0.0)
-    assert predict(model, image, torch.device("cpu")).recognized is True
+    above = predict(model, image, torch.device("cpu"))
+    assert above.recognized is True
+    assert above.is_unknown is False
 
     monkeypatch.setattr("app.inference.RECOGNITION_THRESHOLD", 2.0)
-    assert predict(model, image, torch.device("cpu")).recognized is False
+    below = predict(model, image, torch.device("cpu"))
+    assert below.recognized is False
+    assert below.is_unknown is True
+
+
+def test_valid_vehicle_above_threshold(model):
+    """A supported vehicle with top confidence at or above the threshold."""
+
+    result = predict(model, _load_sample("above_threshold"), torch.device("cpu"))
+
+    assert result.predicted_class == "Truck"
+    assert result.confidence >= result.threshold
+    assert result.recognized is True
+    assert result.is_unknown is False
+
+
+def test_prediction_below_threshold(model):
+    """A low-confidence prediction is rejected as unknown."""
+
+    result = predict(model, _load_sample("below_threshold"), torch.device("cpu"))
+
+    assert result.confidence < result.threshold
+    assert result.recognized is False
+    assert result.is_unknown is True
+    # The best-guess class is still returned for transparency.
+    assert result.predicted_class in CLASS_NAMES
+
+
+def test_high_confidence_incorrect_prediction_limitation(model):
+    """Document a limitation of confidence thresholding.
+
+    ``Motorcycle.jpg`` is a real motorcycle photo, yet the model scores Truck at
+    roughly 93%. Because that is above the threshold, the gate accepts it even
+    though the prediction is wrong. This test pins the observed behaviour to make
+    the limitation explicit; it says nothing about overall model accuracy.
+    """
+
+    result = predict(
+        model, _load_sample("high_confidence_wrong"), torch.device("cpu")
+    )
+
+    assert result.confidence >= result.threshold
+    assert result.recognized is True
+    assert result.is_unknown is False
+    assert result.predicted_class != "Motorcycle"

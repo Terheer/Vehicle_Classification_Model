@@ -19,6 +19,7 @@ class PredictionResponse(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0)
     probabilities: dict[str, float]
     recognized: bool
+    is_unknown: bool
     threshold: float = Field(ge=0.0, le=1.0)
 
 
@@ -30,6 +31,7 @@ class BatchItemResult(BaseModel):
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     probabilities: dict[str, float] | None = None
     recognized: bool | None = None
+    is_unknown: bool | None = None
     threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
 

@@ -85,7 +85,9 @@ def run_inference() -> int:
         print(
             f"{name}: predicted={result.predicted_class} "
             f"confidence={result.confidence:.4f} "
-            f"recognized={result.recognized} (threshold={result.threshold:.2f})"
+            f"recognized={result.recognized} "
+            f"is_unknown={result.is_unknown} "
+            f"(threshold={result.threshold:.2f})"
         )
         for class_name, probability in result.probabilities.items():
             marker = "  <-" if class_name == result.predicted_class else ""

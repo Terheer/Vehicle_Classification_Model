@@ -404,7 +404,7 @@ function BatchRow({ item, busy, onRemove }: BatchRowProps) {
           ) : (
             <span className="inline-flex items-center gap-1 text-warn">
               <SearchX size={13} aria-hidden="true" />
-              Unrecognised
+              Unknown / Not Recognised
             </span>
           )
         ) : item.status === "classifying" ? (

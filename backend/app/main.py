@@ -169,6 +169,7 @@ async def predict_endpoint(
         confidence=result.confidence,
         probabilities=result.probabilities,
         recognized=result.recognized,
+        is_unknown=result.is_unknown,
         threshold=result.threshold,
     )
 
@@ -232,6 +233,7 @@ async def predict_batch_endpoint(
                 confidence=result.confidence,
                 probabilities=result.probabilities,
                 recognized=result.recognized,
+                is_unknown=result.is_unknown,
                 threshold=result.threshold,
             )
         )

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.config import CLASS_NAMES
+from app.config import CLASS_NAMES, PROJECT_ROOT
 from app.main import app
 
 
@@ -47,8 +47,28 @@ def test_predict_valid_image(client):
     assert set(body["probabilities"]) == set(CLASS_NAMES)
     assert sum(body["probabilities"].values()) == pytest.approx(1.0, abs=1e-4)
     assert isinstance(body["recognized"], bool)
+    assert isinstance(body["is_unknown"], bool)
+    assert body["is_unknown"] is (not body["recognized"])
     assert 0.0 <= body["threshold"] <= 1.0
     assert body["recognized"] is (body["confidence"] >= body["threshold"])
+
+
+def test_predict_returns_unknown_below_threshold(client):
+    path = PROJECT_ROOT / "Bus.jpg"
+    if not path.exists():
+        pytest.skip("Sample image Bus.jpg is not available.")
+
+    response = client.post(
+        "/api/predict",
+        files={"file": ("Bus.jpg", path.read_bytes(), "image/jpeg")},
+    )
+    assert response.status_code == 200
+
+    body = response.json()
+    assert body["is_unknown"] is True
+    assert body["recognized"] is False
+    assert body["confidence"] < body["threshold"]
+    assert body["predicted_class"] in CLASS_NAMES
 
 
 def test_predict_rejects_unsupported_type(client):
@@ -133,6 +153,7 @@ def test_batch_predicts_all_valid_images(client):
         assert 0.0 <= item["confidence"] <= 1.0
         assert len(item["probabilities"]) == 4
         assert sum(item["probabilities"].values()) == pytest.approx(1.0, abs=1e-4)
+        assert item["is_unknown"] is (not item["recognized"])
 
 
 def test_batch_reports_invalid_files_individually(client):

@@ -15,8 +15,8 @@ mocked results, random scores, or retraining are involved.
 - Server-side validation of content type, upload size, and image integrity.
 - Image preview with file name, size, and resolution.
 - Predicted class plus a four-class confidence breakdown.
-- An "Unrecognised" result when an image may not be one of the four supported
-  classes (confidence-based out-of-distribution heuristic).
+- An "Unknown / Not Recognised" result when the top confidence is below a
+  configurable threshold (confidence-based out-of-distribution heuristic).
 - Loading, error, empty, and success states.
 - In-memory session history of recent classifications.
 - Batch classification of up to 12 images at once, with per-file validation and a
@@ -235,11 +235,11 @@ Backend settings are environment variables read in `backend/app/config.py`:
 | `MAX_UPLOAD_BYTES`      | `10485760` (10 MB)       | Maximum accepted upload size                       |
 | `MAX_BATCH_FILES`       | `12`                     | Maximum images accepted per batch request          |
 | `DEVICE`                | `auto`                   | `auto`, `cpu`, or `cuda`                           |
-| `RECOGNITION_THRESHOLD` | `0.65`                   | Minimum top-class probability to count as a confident match |
+| `RECOGNITION_THRESHOLD` | `0.65`                   | Minimum top-class probability before a result is accepted (see "Adjusting the threshold") |
 
 `auto` uses CUDA when available and otherwise falls back to CPU.
 
-### Out-of-distribution warning
+### Unknown / unrecognised images
 
 The CNN is a closed-set four-class classifier: it always returns one of Bus,
 Car, Truck, or Motorcycle, and it has no explicit "unknown" class. To avoid
@@ -248,11 +248,32 @@ confident vehicle, the backend flags a prediction as **not confidently
 recognized** when the top softmax probability is below `RECOGNITION_THRESHOLD`
 (default `0.65`). The API response still includes the best-guess class and the
 full probability distribution, but the UI reports the result as
-**Unrecognised** and shows the model scores as supporting detail.
+**Unknown / Not Recognised** and shows the model scores as supporting detail.
 
 This is a confidence-based heuristic, not a reliable OOD detector. A truly
 out-of-distribution image can still receive a high softmax score and pass the
-check. The threshold is configurable so it can be tuned for a given dataset.
+check. The same limitation applies to in-distribution mistakes: a real sample
+image (`Motorcycle.jpg`) is scored as Truck at roughly 93% confidence, which is
+above the default threshold and therefore accepted even though it is wrong. This
+is a documented limitation of the approach, not a statement about overall model
+accuracy.
+
+#### Adjusting the threshold
+
+`RECOGNITION_THRESHOLD` is read once at backend startup from the environment:
+
+```bash
+# Reject more aggressively (more images reported as Unknown)
+RECOGNITION_THRESHOLD=0.80 uvicorn app.main:app --reload
+
+# Accept more predictions (fewer Unknown results, but more confident mistakes)
+RECOGNITION_THRESHOLD=0.50 uvicorn app.main:app --reload
+```
+
+Lower thresholds let more predictions through (including confidently wrong
+ones); higher thresholds reject more images but also increase false "Unknown"
+results for valid vehicles. There is no value that guarantees correct detection
+of every non-vehicle image.
 
 ## API
 
@@ -306,13 +327,15 @@ Example response (values are actual model output):
     "Motorcycle": 0.0003515505522955209
   },
   "recognized": true,
+  "is_unknown": false,
   "threshold": 0.65
 }
 ```
 
-`recognized` is `false` when `confidence` is below `threshold`; the UI then
-reports the result as **Unrecognised**. `probabilities` always contains exactly
-the four classes and sums to approximately 1.
+`recognized` is `false` (and `is_unknown` is `true`) when `confidence` is below
+`threshold`; the UI then reports the result as **Unknown / Not Recognised**.
+`probabilities` always contains exactly the four classes and sums to
+approximately 1.
 
 ### `POST /api/predict/batch`
 
@@ -337,6 +360,7 @@ curl -F "files=@Bus.jpg;type=image/jpeg" \
       "confidence": 0.5513,
       "probabilities": { "Bus": 0.2393, "Car": 0.1875, "Truck": 0.5513, "Motorcycle": 0.0218 },
       "recognized": false,
+      "is_unknown": true,
       "threshold": 0.65
     }
   ],
@@ -371,10 +395,14 @@ backend/.venv/bin/python -m pytest backend/tests -v
 ```
 
 - `test_model.py`: checkpoint/architecture key parity, strict loading, eval mode,
-  preprocessing tensor shape, forward-pass output shape, probability sums.
-- `test_api.py`: health, valid upload, unsupported type, corrupt image, oversized
-  upload, repeated predictions, exactly four probabilities, documented
-  performance payload, batch success, per-file batch failures, and batch limits.
+  preprocessing tensor shape, forward-pass output shape, probability sums, and the
+  confidence threshold gate (valid image above threshold, low-confidence image
+  reported as unknown, and a high-confidence-but-wrong sample documenting the
+  limitation).
+- `test_api.py`: health, valid upload, unknown result below threshold, unsupported
+  type, corrupt image, oversized upload, repeated predictions, exactly four
+  probabilities, documented performance payload, batch success, per-file batch
+  failures, and batch limits.
 
 ### Frontend
 
@@ -393,10 +421,12 @@ npm run build
 - The classifier supports exactly four classes: Bus, Car, Truck, Motorcycle.
   Other vehicle types, heavy occlusion, or very unusual angles may be classified
   incorrectly.
-- The "Unrecognised" result is driven by a softmax-confidence heuristic. It
-  catches low-confidence predictions but cannot guarantee detection of every
-  unrelated image; some out-of-distribution inputs can still be scored with high
-  confidence.
+- The "Unknown / Not Recognised" result is driven by a softmax-confidence
+  heuristic. It catches low-confidence predictions but cannot guarantee detection
+  of every unrelated image; some out-of-distribution inputs can still be scored
+  with high confidence. Confident but incorrect predictions are also accepted —
+  for example, the bundled `Motorcycle.jpg` is scored as Truck at roughly 93%.
+  See "Adjusting the threshold" above.
 - `Resize((224, 224))` distorts aspect ratio. This preserves training-time
   behavior but is not ideal for all photos.
 - The performance dashboard only reports what the original notebook logged: best

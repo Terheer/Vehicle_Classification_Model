@@ -27,10 +27,19 @@ class PredictionResult:
     recognized: bool
     threshold: float
 
+    @property
+    def is_unknown(self) -> bool:
+        """True when the top confidence is below the acceptance threshold."""
+
+        return not self.recognized
+
 
 @torch.inference_mode()
 def predict(
-    model: VehicleCNN, image: Image.Image, device: torch.device
+    model: VehicleCNN,
+    image: Image.Image,
+    device: torch.device,
+    threshold: float | None = None,
 ) -> PredictionResult:
     """Run a real forward pass and return softmax probabilities.
 
@@ -38,7 +47,14 @@ def predict(
         model: model already switched to ``eval`` mode.
         image: a PIL image.
         device: device the model lives on.
+        threshold: acceptance threshold. Defaults to the configured
+            ``RECOGNITION_THRESHOLD``; the default is resolved at call time so a
+            single configured value is used everywhere.
     """
+
+    effective_threshold = (
+        RECOGNITION_THRESHOLD if threshold is None else threshold
+    )
 
     tensor = preprocess_image(image).to(device)
 
@@ -57,6 +73,6 @@ def predict(
             class_name: float(probabilities[i].item())
             for i, class_name in enumerate(CLASS_NAMES)
         },
-        recognized=confidence_value >= RECOGNITION_THRESHOLD,
-        threshold=RECOGNITION_THRESHOLD,
+        recognized=confidence_value >= effective_threshold,
+        threshold=effective_threshold,
     )

@@ -7,6 +7,7 @@ export interface PredictionResponse {
   confidence: number
   probabilities: Record<string, number>
   recognized: boolean
+  is_unknown: boolean
   threshold: number
 }
 
@@ -18,6 +19,7 @@ export interface BatchItemResult {
   confidence: number | null
   probabilities: Record<string, number> | null
   recognized: boolean | null
+  is_unknown: boolean | null
   threshold: number | null
 }
 
@@ -74,5 +76,6 @@ export interface HistoryEntry {
   confidence: number
   probabilities: Record<string, number>
   recognized: boolean
+  isUnknown: boolean
   createdAt: Date
 }

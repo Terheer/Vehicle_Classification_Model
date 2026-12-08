@@ -53,14 +53,14 @@ export function HistoryPanel({ entries, onClear }: HistoryPanelProps) {
               />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 text-sm font-medium">
-                  {entry.recognized ? (
-                    <span className="truncate text-ink">
-                      {entry.predictedClass}
-                    </span>
-                  ) : (
+                  {entry.isUnknown ? (
                     <span className="inline-flex shrink-0 items-center gap-1 text-warn">
                       <TriangleAlert size={13} aria-hidden="true" />
-                      Unrecognised
+                      Unknown / Not Recognised
+                    </span>
+                  ) : (
+                    <span className="truncate text-ink">
+                      {entry.predictedClass}
                     </span>
                   )}
                 </p>

@@ -113,6 +113,7 @@ export default function App() {
           confidence: response.confidence,
           probabilities: response.probabilities,
           recognized: response.recognized,
+          isUnknown: response.is_unknown,
           createdAt: new Date(),
         },
         ...previous,

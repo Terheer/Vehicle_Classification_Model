@@ -43,16 +43,17 @@ export function PredictionResult({
               />
             )}
             <p
-              className={`text-3xl font-semibold tracking-tight ${
-                recognized ? "text-ink" : "text-warn"
+              className={`font-semibold tracking-tight ${
+                recognized ? "text-3xl text-ink" : "text-2xl text-warn"
               }`}
             >
-              {recognized ? result.predicted_class : "Unrecognised"}
+              {recognized ? result.predicted_class : "Unknown / Not Recognised"}
             </p>
           </div>
           {!recognized && (
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-2">
-              This image doesn't clearly match Bus, Car, Truck, or Motorcycle.
+              This image could not be confidently classified into a supported
+              category (Bus, Car, Truck, or Motorcycle).
             </p>
           )}
         </div>
@@ -88,8 +89,9 @@ export function PredictionResult({
         </div>
         {!recognized && (
           <p className="mt-4 text-xs leading-relaxed text-ink-3">
-            No class reached the {thresholdPercent}% confidence threshold, so this
-            image is reported as unrecognised.
+            No class reached the {thresholdPercent}% confidence threshold, so
+            this image is reported as Unknown / Not Recognised. The scores above
+            are the model's best guesses, not a confident match.
           </p>
         )}
       </div>
