@@ -10,11 +10,7 @@ import {
 import { useEffect, useState } from "react"
 
 import { getPerformance } from "../api"
-import type {
-  PerformanceResponse,
-  TrainingEpoch,
-  UnavailableMetric,
-} from "../types"
+import type { PerformanceResponse, TrainingEpoch } from "../types"
 
 export function PerformanceDashboard() {
   const [data, setData] = useState<PerformanceResponse | null>(null)
@@ -102,8 +98,7 @@ export function PerformanceDashboard() {
         <Info size={16} className="mt-0.5 shrink-0 text-ink-3" aria-hidden="true" />
         <p className="leading-relaxed">
           These are historical results from the original training run, not live
-          measurements of the running server. Metrics the notebook never
-          recorded are shown as unavailable rather than estimated.
+          measurements of the running server.
         </p>
       </div>
 
@@ -235,24 +230,6 @@ export function PerformanceDashboard() {
         </div>
       </div>
 
-      <div className="rounded-card border border-line bg-surface">
-        <div className="border-b border-line px-5 py-4">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-ink">
-            <AlertTriangle size={15} strokeWidth={1.75} className="text-warn" aria-hidden="true" />
-            Not recorded in the original evaluation
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-ink-3">
-            The notebook never logged these metrics, so they are intentionally
-            left blank instead of being estimated.
-          </p>
-        </div>
-        <ul className="divide-y divide-line">
-          {data.unavailable.map((item) => (
-            <UnavailableRow key={item.name} item={item} />
-          ))}
-        </ul>
-      </div>
-
       <div className="rounded-card border border-line bg-surface p-5">
         <h2 className="flex items-center gap-2 text-sm font-medium text-ink">
           <BookOpen size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -284,17 +261,6 @@ function DashboardHeader() {
         exactly as logged in the notebook.
       </p>
     </div>
-  )
-}
-
-function UnavailableRow({ item }: { item: UnavailableMetric }) {
-  return (
-    <li className="flex flex-col gap-1 px-5 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
-      <span className="text-sm font-medium text-ink-2">{item.name}</span>
-      <span className="max-w-xl text-xs leading-relaxed text-ink-3 sm:text-right">
-        {item.reason}
-      </span>
-    </li>
   )
 }
 
