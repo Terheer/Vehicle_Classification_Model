@@ -1,8 +1,10 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 fastapi
 uvicorn[standard]
 python-multipart
-torch
-torchvision
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
 pillow
 numpy
 

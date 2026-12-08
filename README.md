@@ -225,25 +225,38 @@ npm run preview
 Serve the generated `frontend/dist` with any static host, and point `/api` at the
 running FastAPI backend.
 
-### Deploying the frontend to Vercel
+### Deploying to Vercel (Services)
 
-Vercel can host the React/Vite frontend as a static site. The FastAPI + PyTorch
-backend must run on a host that supports long-lived processes and the 91 MB
-checkpoint (for example Render, Railway, Fly.io, or a VM); it cannot run as a
-Vercel serverless function.
+The repository includes a root `vercel.json` that deploys both apps as one
+Vercel project using [Services](https://vercel.com/docs/services):
 
-1. Import the GitHub repository in Vercel and set **Root Directory** to
-   `frontend`. Vercel auto-detects Vite (`npm run build` → `dist`).
-2. Add an environment variable `VITE_API_BASE_URL` set to the deployed backend
-   origin, for example `https://visionclass-api.onrender.com` (no trailing
-   slash, no `/api` suffix).
-3. On the backend host, set `CORS_ORIGINS` to the Vercel domain(s), for example
-   `https://visionclass.vercel.app`. For preview deployments you can instead set
-   `CORS_ORIGIN_REGEX=https://.*\.vercel\.app`.
-4. Verify `/api/health` on the backend and open the Vercel URL.
+- `frontend` (Vite) is public at `/`.
+- `backend` (FastAPI) is public at `/api/*`. Vercel forwards the original path,
+  so `/api/health` reaches the backend unchanged and matches its existing routes.
+- **No service bindings are used.** The browser calls the same-origin `/api`
+  path through the public rewrite, and a static Vite frontend cannot consume an
+  internal service binding. The backend never calls the frontend.
 
-`frontend/vercel.json` adds an SPA fallback rewrite. When `VITE_API_BASE_URL` is
-unset, the frontend falls back to relative `/api` requests (dev proxy behavior).
+Import the repository in Vercel and deploy (no root-directory override needed).
+The relevant deployment assets are:
+
+- `vercel.json` — service definitions, rewrites, and the backend function
+  `maxDuration`.
+- `backend/model/cnn_model.pth` — the checkpoint bundled inside the backend
+  service (a byte-identical copy of `my_cnn.pth`).
+- `backend/requirements.txt` — pins CPU-only `torch`/`torchvision` wheels via
+  `--extra-index-url https://download.pytorch.org/whl/cpu`.
+- `backend/.python-version` — pins Python 3.12 for the backend service.
+
+Leave `VITE_API_BASE_URL` unset on Vercel: requests should stay relative so the
+same-origin `/api` rewrite applies. CORS is not needed in this same-origin setup.
+
+If the FastAPI bundle exceeds the standard 500 MB function limit, enable
+[Large Functions](https://vercel.com/docs/functions/limitations#large-functions-beta)
+or switch the `backend` service to `"runtime": "container"` with a Dockerfile.
+
+The separate `VITE_API_BASE_URL` / `CORS_ORIGINS` settings remain available if
+you instead host the frontend and backend on different domains.
 
 ## Configuration
 
@@ -251,7 +264,7 @@ Backend settings are environment variables read in `backend/app/config.py`:
 
 | Variable          | Default                  | Purpose                                   |
 |-------------------|--------------------------|-------------------------------------------|
-| `MODEL_PATH`            | `model/cnn_model.pth`    | Path to the trained checkpoint                     |
+| `MODEL_PATH`            | backend-bundled `model/cnn_model.pth`, then repo-root copies | Path to the trained checkpoint |
 | `MAX_UPLOAD_BYTES`      | `10485760` (10 MB)       | Maximum accepted upload size                       |
 | `MAX_BATCH_FILES`       | `12`                     | Maximum images accepted per batch request          |
 | `DEVICE`                | `auto`                   | `auto`, `cpu`, or `cuda`                           |

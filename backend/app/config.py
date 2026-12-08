@@ -9,18 +9,37 @@ used during training: Bus, Car, Truck, Motorcycle.
 import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Directory of the ``backend`` service root and the repository root. Using
+# ``parents[1]`` keeps path resolution correct both locally and inside Vercel's
+# service bundle, where only the service root (``backend/``) is deployed.
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = BACKEND_ROOT.parent
 
-# Prefer the project-local copy when present, otherwise fall back to the
-# original checkpoint that already lives in the repository.
-_env_model_path = os.getenv("MODEL_PATH")
-if _env_model_path:
-    MODEL_PATH = Path(_env_model_path).resolve()
-else:
-    _local_copy = PROJECT_ROOT / "model" / "cnn_model.pth"
-    MODEL_PATH = (
-        _local_copy if _local_copy.exists() else PROJECT_ROOT / "my_cnn.pth"
-    ).resolve()
+# Checkpoint resolution order. The backend-local copy is bundled with the
+# backend service so it is available on Vercel; the repository-root copies keep
+# local development working. ``MODEL_PATH`` overrides all of these.
+_MODEL_CANDIDATES = (
+    BACKEND_ROOT / "model" / "cnn_model.pth",
+    PROJECT_ROOT / "model" / "cnn_model.pth",
+    BACKEND_ROOT / "my_cnn.pth",
+    PROJECT_ROOT / "my_cnn.pth",
+)
+
+
+def _resolve_model_path() -> Path:
+    """Return the checkpoint path, preferring the backend-bundled copy."""
+
+    env_path = os.getenv("MODEL_PATH")
+    if env_path:
+        return Path(env_path).resolve()
+    for candidate in _MODEL_CANDIDATES:
+        if candidate.exists():
+            return candidate.resolve()
+    # Fall back to the documented original location when nothing exists yet.
+    return (PROJECT_ROOT / "my_cnn.pth").resolve()
+
+
+MODEL_PATH = _resolve_model_path()
 
 # Exact class-to-index mapping recovered from the training notebook.
 CLASS_NAMES: list[str] = ["Bus", "Car", "Truck", "Motorcycle"]

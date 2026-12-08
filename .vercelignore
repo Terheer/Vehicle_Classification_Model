@@ -1,0 +1,17 @@
+# Keep Vercel uploads small. `/`-anchored patterns target the repo root only.
+backend/.venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+/model/
+/my_cnn.pth
+.agents/
+notebooks/
+cnnresnet (1).ipynb
+Bus.jpg
+Car.jpg
+Truck.jpg
+Motorcycle.jpg
