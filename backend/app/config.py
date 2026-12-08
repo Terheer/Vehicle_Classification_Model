@@ -43,11 +43,21 @@ ALLOWED_CONTENT_TYPES = {
     "image/gif",
 }
 
-# Local frontend origins permitted by CORS.
-ALLOWED_ORIGINS = [
+# Local frontend origins permitted by CORS. Override with a comma-separated
+# CORS_ORIGINS environment variable when the frontend is hosted elsewhere
+# (for example a Vercel deployment). CORS_ORIGIN_REGEX optionally allows
+# dynamic preview domains such as https://*.vercel.app.
+_DEFAULT_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 ]
+_env_origins = os.getenv("CORS_ORIGINS")
+ALLOWED_ORIGINS = (
+    [origin.strip() for origin in _env_origins.split(",") if origin.strip()]
+    if _env_origins
+    else _DEFAULT_ORIGINS
+)
+ALLOWED_ORIGIN_REGEX = os.getenv("CORS_ORIGIN_REGEX") or None
 
 # "auto" selects CUDA when available, otherwise CPU.
 DEVICE_PREFERENCE = os.getenv("DEVICE", "auto")

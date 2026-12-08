@@ -5,6 +5,14 @@ import type {
   PredictionResponse,
 } from "./types"
 
+// Absolute API origin for deployed builds (e.g. https://api.example.com).
+// Empty in local development so requests stay relative and use the Vite proxy.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "")
+
+function apiUrl(path: string): string {
+  return `${API_BASE_URL}${path}`
+}
+
 function fallbackMessage(status: number): string {
   if (status === 502 || status === 503 || status === 504) {
     return "The backend is unreachable. Start the FastAPI server on port 8000 and try again."
@@ -30,7 +38,7 @@ async function readError(response: Response): Promise<string> {
 }
 
 export async function getHealth(): Promise<HealthResponse> {
-  const response = await fetch("/api/health")
+  const response = await fetch(apiUrl("/api/health"))
   if (!response.ok) {
     throw new Error(await readError(response))
   }
@@ -41,7 +49,7 @@ export async function predictImage(file: File): Promise<PredictionResponse> {
   const body = new FormData()
   body.append("file", file)
 
-  const response = await fetch("/api/predict", {
+  const response = await fetch(apiUrl("/api/predict"), {
     method: "POST",
     body,
   })
@@ -61,7 +69,7 @@ export async function predictBatch(
     body.append("files", file)
   }
 
-  const response = await fetch("/api/predict/batch", {
+  const response = await fetch(apiUrl("/api/predict/batch"), {
     method: "POST",
     body,
   })
@@ -74,7 +82,7 @@ export async function predictBatch(
 }
 
 export async function getPerformance(): Promise<PerformanceResponse> {
-  const response = await fetch("/api/performance")
+  const response = await fetch(apiUrl("/api/performance"))
   if (!response.ok) {
     throw new Error(await readError(response))
   }

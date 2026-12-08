@@ -12,6 +12,7 @@ from PIL import Image
 
 from .config import (
     ALLOWED_CONTENT_TYPES,
+    ALLOWED_ORIGIN_REGEX,
     ALLOWED_ORIGINS,
     CLASS_NAMES,
     MAX_BATCH_FILES,
@@ -70,6 +71,7 @@ app = FastAPI(title="VisionClass AI API", version="1.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=ALLOWED_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
